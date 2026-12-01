@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Сабақ рефлексиясы | Жол белгілері</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <!-- QRCode.js кітапханасы -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- Canvas Confetti (Жеңіс/Жасыл шам эффектісі үшін) -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <!-- MQTT.js (Құрылғылар арасындағы тегін тікелей байланыс үшін) -->
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at top, #1e293b, #0f172a);
+            color: #f8fafc;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Нағыз бағдаршам корпусының стилі */
+        .traffic-light-body {
+            background: linear-gradient(145deg, #27272a, #18181b);
+            border: 4px solid #3f3f46;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7), inset 0 2px 10px rgba(255, 255, 255, 0.1);
+            position: relative;
+        }
+
+        /* Бағдаршам күнқағарлары (козырек) */
+        .visor {
+            position: relative;
+            border-radius: 50%;
+            padding: 8px;
+            background: #09090b;
+            box-shadow: inset 0 8px 15px rgba(0,0,0,0.9);
+        }
+        /* Нағыз бағдаршам / Жол белгілері стендінің корпусы */
+        .traffic-light-body {
+            background: linear-gradient(145deg, #27272a, #18181b);
+            border: 4px solid #3f3f46;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7), inset 0 2px 10px rgba(255, 255, 255, 0.1);
+            position: relative;
+        }
+
+        /* Жол белгісінің ұяшығы */
+        .visor {
+            position: relative;
+            border-radius: 24px;
+            padding: 8px;
+            background: #09090b;
+            box-shadow: inset 0 8px 15px rgba(0,0,0,0.9);
+        }
+
+        /* Белгілердің жану эффектілері */
+        .light-circle {
+            transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+            border-radius: 18px;
+        }
+
+        .light-red {
+            background-color: #450a0a;
+            border: 2px solid #7f1d1d;
+            color: #fecaca;
+            opacity: 0.65;
+        }
+        .light-red.active {
+            background-color: #991b1b;
+            border-color: #f87171;
+            color: #ffffff;
+            opacity: 1;
+            box-shadow: 0 0 35px rgba(239, 68, 68, 0.8), inset 0 0 15px rgba(254, 202, 202, 0.4);
+        }
+
+        .light-yellow {
+            background-color: #422006;
+            border: 2px solid #713f12;
+            color: #fef08a;
+            opacity: 0.65;
+        }
+        .light-yellow.active {
+            background-color: #854d0e;
+            border-color: #facc15;
+            color: #ffffff;
+            opacity: 1;
+            box-shadow: 0 0 35px rgba(234, 179, 8, 0.8), inset 0 0 15px rgba(254, 240, 138, 0.4);
+        }
+
+        .light-green {
+            background-color: #052e16;
+            border: 2px solid #14532d;
+            color: #bbf7d0;
+            opacity: 0.65;
+        }
+        .light-green.active {
+            background-color: #166534;
+            border-color: #4ade80;
+            color: #ffffff;
+            opacity: 1;
+            box-shadow: 0 0 35px rgba(34, 197, 94, 0.8), inset 0 0 15px rgba(187, 247, 208, 0.4);
+        }
+
+        /* Жол сызығы анимациясы */
+        .road-line {
+            background: repeating-linear-gradient(
+                90deg,
+                #facc15 0px,
+                #facc15 30px,
+                transparent 30px,
+                transparent 60px
+            );
+            height: 4px;
+            animation: moveRoad 2s linear infinite;
+        }
+
+        @keyframes moveRoad {
+            from { background-position: 0 0; }
+            to { background-position: -60px 0; }
+        }
+
+        /* Батырма басылғандағы толқын */
+        .btn-press:active {
+            transform: scale(0.96);
+        }
+    </style>
+</head>
+<body class="flex flex-col justify-between">
+
+    <!-- Жоғарғы панель (Тақырып және режим ауыстырғыш) -->
+    <header class="w-full bg-slate-900/80 backdrop-blur-md border-b border-slate-700/60 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-500/40 flex items-center justify-center text-2xl">
+                    🛣️
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+                        «Сабақ рефлексиясы: Жол белгілері»
+                    </h1>
+                    <p class="text-xs text-slate-400">Жол қозғалысын ұйымдастыру • Қорытынды кері байланыс</p>
+                </div>
+            </div>
+
+            <!-- Режимдерді ауыстыру (Тақта / Студент телефоны) -->
+            <div class="flex items-center gap-2 bg-slate-800 p-1 rounded-xl border border-slate-700">
+                <button id="btn-mode-board" onclick="switchMode('board')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-blue-600 text-white shadow">
+                    🖥️ Тақта экраны
+                </button>
+                <button id="btn-mode-student" onclick="switchMode('student')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-300 hover:text-white">
+                    📱 Студент телефоны
+                </button>
+            </div>
+        </div>
+        <div class="road-line w-full opacity-60"></div>
+    </header>
+
+    <!-- ХАБАРЛАМА ТЕРЕЗЕСІ (Toast) -->
+    <div id="toast-box" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="bg-slate-800 border border-slate-600 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3">
+            <span id="toast-icon" class="text-xl">ℹ️</span>
+            <span id="toast-msg" class="text-sm font-medium">Хабарлама</span>
+        </div>
+    </div>
+
+    <!-- НЕГІЗГІ КОНТЕНТ -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 py-6 sm:py-8">
+
+        <!-- ========================================== -->
+        <!-- 1. ОҚЫТУШЫ ТАҚТАСЫ РЕЖИМІ (BOARD VIEW)     -->
+        <!-- ========================================== -->
+        <section id="board-view" class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            
+            <!-- Сол жақ баған: QR-код және Нұсқаулық -->
+            <div class="lg:col-span-5 flex flex-col gap-5">
+                <div class="bg-slate-800/70 backdrop-blur-sm border border-slate-700 rounded-3xl p-6 shadow-xl">
+                    <div class="flex items-center justify-between mb-4">
+                        <span class="px-3 py-1 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-full text-xs font-bold uppercase tracking-wider">
+                            Тікелей эфир (Live)
+                        </span>
+                        <span class="text-xs text-slate-400" id="session-code-display">Бөлме: #JOL-2026</span>
+                    </div>
+
+                    <h2 class="text-xl sm:text-2xl font-bold text-white mb-2">
+                        Сабақты меңгеру бағытын белгілеңіз!
+                    </h2>
+                    <p class="text-slate-300 text-sm mb-5 leading-relaxed">
+                        Құрметті болашақ жол қозғалысын ұйымдастырушылар! Телефон камерасымен QR-кодты сканерлеп, бүгінгі сабақты қаншалықты түсінгеніңізді сәйкес жол белгісімен көрсетіңіз.
+                    </p>
+
+                    <!-- QR Код контейнері -->
+                    <div class="flex flex-col sm:flex-row items-center gap-5 bg-slate-900/90 p-4 rounded-2xl border border-slate-700/80">
+                        <div class="bg-white p-3 rounded-xl shadow-inner shrink-0" id="qrcode-container">
+                            <!-- QR код осында генерацияланады -->
+                        </div>
+                        <div class="flex flex-col gap-2 text-center sm:text-left w-full">
+                            <p class="text-xs text-slate-400">Немесе сілтеме арқылы кіріңіз:</p>
+                            <div class="flex items-center gap-2">
+                                <input type="text" id="share-url-input" readonly class="w-full bg-slate-800 text-slate-200 text-xs px-3 py-2 rounded-lg border border-slate-700 focus:outline-none">
+                                <button onclick="copyShareLink()" class="p-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-semibold shrink-0 transition" title="Сілтемені көшіру">
+                                    Көшіру
+                                </button>
+                            </div>
+                            <p class="text-[11px] text-amber-400/90 mt-1">
+                                * Ескерту: Егер бұл файлды алдын ала қарау (Preview) терезесінде ашсаңыз, тексеру үшін жоғарыдағы <b>«📱 Студент телефоны»</b> батырмасын басып көріңіз.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Оқытушыға арналған рефлексия талдауы / Кері байланыс блогы -->
+                <div class="bg-slate-800/70 border border-slate-700 rounded-3xl p-6 shadow-xl">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-sm font-bold uppercase tracking-wider text-slate-400">
+                            📊 Сабақты меңгеру нәтижесі
+                        </h3>
+                        <span class="text-sm font-extrabold text-white bg-slate-700 px-3 py-1 rounded-full">
+                            Қатысушылар: <span id="total-votes" class="text-amber-400">0</span>
+                        </span>
+                    </div>
+                    <div id="teacher-feedback-box" class="p-4 rounded-2xl bg-slate-900/80 border border-slate-700/80 text-sm text-slate-200 leading-relaxed">
+                        Студенттердің рефлексиялық белгілері күтілуде... Таңдалған жол белгілері экранда бірден жанады.
+                    </div>
+
+                    <!-- Басқару батырмалары -->
+                    <div class="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-slate-700/60">
+                        <button onclick="simulateVotes()" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-xl text-xs font-semibold transition flex items-center gap-1.5">
+                            <span>🎲</span> Демо дауыс қосу
+                        </button>
+                        <button onclick="openResetModal()" class="px-3 py-2 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 ml-auto">
+                            <span>🔄</span> Нәтижені тазалау
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Ортаңғы/Оң жақ баған: ЖОЛ БЕЛГІЛЕРІ СТЕНДІ ЖӘНЕ СТАТИСТИКА -->
+            <div class="lg:col-span-7 flex flex-col sm:flex-row items-center justify-center gap-8">
+                
+                <!-- 3 Жол белгісі орналасқан стенд -->
+                <div class="flex flex-col items-center">
+                    <div class="traffic-light-body rounded-[2.5rem] p-4 sm:p-5 flex flex-col gap-4 w-48 sm:w-56">
+                        
+                        <!-- 1. Тыйым салушы белгі (Қызыл) -->
+                        <div class="visor">
+                            <div id="bulb-red" class="light-circle light-red w-full py-3 px-2 flex flex-col items-center justify-center select-none">
+                                <!-- SVG Тыйым салушы белгі (Кіруге тыйым салынады / Тоқта) -->
+                                <svg class="w-12 h-12 mb-1 drop-shadow" viewBox="0 0 64 64">
+                                    <circle cx="32" cy="32" r="28" fill="#ef4444" stroke="#ffffff" stroke-width="3"/>
+                                    <rect x="14" y="27" width="36" height="10" rx="2" fill="#ffffff"/>
+                                </svg>
+                                <span id="percent-red" class="text-xl sm:text-2xl font-extrabold leading-tight">0%</span>
+                                <span id="count-red" class="text-[11px] font-semibold opacity-90">0 студент</span>
+                            </div>
+                        </div>
+
+                        <!-- 2. Ескертуші белгі (Сары) -->
+                        <div class="visor">
+                            <div id="bulb-yellow" class="light-circle light-yellow w-full py-3 px-2 flex flex-col items-center justify-center select-none">
+                                <!-- SVG Ескертуші белгі (Назар аударыңыз!) -->
+                                <svg class="w-12 h-12 mb-1 drop-shadow" viewBox="0 0 64 64">
+                                    <polygon points="32,6 60,56 4,56" fill="#facc15" stroke="#ef4444" stroke-width="5" stroke-linejoin="round"/>
+                                    <rect x="29.5" y="22" width="5" height="18" rx="2" fill="#0f172a"/>
+                                    <circle cx="32" cy="47" r="3" fill="#0f172a"/>
+                                </svg>
+                                <span id="percent-yellow" class="text-xl sm:text-2xl font-extrabold leading-tight">0%</span>
+                                <span id="count-yellow" class="text-[11px] font-semibold opacity-90">0 студент</span>
+                            </div>
+                        </div>
+
+                        <!-- 3. Рұқсат етуші белгі (Жасыл / Көк нұсқаушы белгі) -->
+                        <div class="visor">
+                            <div id="bulb-green" class="light-circle light-green w-full py-3 px-2 flex flex-col items-center justify-center select-none">
+                                <!-- SVG Рұқсат етуші белгі (Қозғалыс тікелей рұқсат етіледі) -->
+                                <svg class="w-12 h-12 mb-1 drop-shadow" viewBox="0 0 64 64">
+                                    <circle cx="32" cy="32" r="28" fill="#22c55e" stroke="#ffffff" stroke-width="3"/>
+                                    <path d="M32 16 L44 30 H36 V48 H28 V30 H20 Z" fill="#ffffff"/>
+                                </svg>
+                                <span id="percent-green" class="text-xl sm:text-2xl font-extrabold leading-tight">0%</span>
+                                <span id="count-green" class="text-[11px] font-semibold opacity-90">0 студент</span>
+                            </div>
+                        </div>
+
+                    </div>
+                    <!-- Баған тірегі -->
+                    <div class="w-8 h-10 bg-gradient-to-r from-zinc-700 via-zinc-500 to-zinc-800 border-x border-zinc-600"></div>
+                    <div class="w-28 h-3 bg-zinc-700 rounded-full shadow-lg"></div>
+                </div>
+
+                <!-- Жол белгілерінің мағынасы мен шкалалар -->
+                <div class="w-full max-w-sm flex flex-col gap-4">
+                    
+                    <!-- 1. Тыйым салушы белгі карточкасы -->
+                    <div class="bg-slate-800/80 border border-rose-500/40 rounded-2xl p-4 shadow-lg">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <div class="flex items-center gap-2.5">
+                                <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-rose-500 text-white text-xs font-bold shadow-[0_0_10px_#ef4444]">⛔</span>
+                                <h4 class="font-bold text-rose-400 text-base">ТЫЙЫМ САЛУШЫ БЕЛГІ</h4>
+                            </div>
+                            <span id="badge-red" class="text-sm font-extrabold text-white">0</span>
+                        </div>
+                        <p class="text-xs text-slate-300 mb-3">Сабақты түсінген жоқпын, маған қосымша түсіндіру мен көмек қажет.</p>
+                        <div class="w-full bg-slate-900 rounded-full h-2.5 overflow-hidden">
+                            <div id="bar-red" class="bg-rose-500 h-2.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- 2. Ескертуші белгі карточкасы -->
+                    <div class="bg-slate-800/80 border border-amber-500/40 rounded-2xl p-4 shadow-lg">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <div class="flex items-center gap-2.5">
+                                <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-amber-400 text-slate-900 text-xs font-bold shadow-[0_0_10px_#eab308]">⚠️</span>
+                                <h4 class="font-bold text-amber-400 text-base">ЕСКЕРТУШІ БЕЛГІ</h4>
+                            </div>
+                            <span id="badge-yellow" class="text-sm font-extrabold text-white">0</span>
+                        </div>
+                        <p class="text-xs text-slate-300 mb-3">Түсінген сияқтымын, бірақ әлі де пысықтайтын сұрақтарым бар.</p>
+                        <div class="w-full bg-slate-900 rounded-full h-2.5 overflow-hidden">
+                            <div id="bar-yellow" class="bg-amber-400 h-2.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- 3. Рұқсат етуші белгі карточкасы -->
+                    <div class="bg-slate-800/80 border border-emerald-500/40 rounded-2xl p-4 shadow-lg">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <div class="flex items-center gap-2.5">
+                                <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-500 text-white text-xs font-bold shadow-[0_0_10px_#22c55e]">⬆️</span>
+                                <h4 class="font-bold text-emerald-400 text-base">РҰҚСАТ ЕТУШІ БЕЛГІ</h4>
+                            </div>
+                            <span id="badge-green" class="text-sm font-extrabold text-white">0</span>
+                        </div>
+                        <p class="text-xs text-slate-300 mb-3">Сабақты толық түсіндім, тақырыпты сәтті меңгердім!</p>
+                        <div class="w-full bg-slate-900 rounded-full h-2.5 overflow-hidden">
+                            <div id="bar-green" class="bg-emerald-500 h-2.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- 2. СТУДЕНТ ТЕЛЕФОНЫ РЕЖИМІ (STUDENT VIEW)  -->
+        <!-- ========================================== -->
+        <section id="student-view" class="hidden max-w-md mx-auto">
+            <div class="bg-slate-800/90 backdrop-blur-md border border-slate-700 rounded-3xl p-6 shadow-2xl">
+                
+                <div class="text-center mb-6">
+                    <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-slate-900 border border-slate-700 text-3xl mb-3 shadow-inner">
+                        🛣️
+                    </div>
+                    <h2 class="text-xl font-extrabold text-white">Сабақ рефлексиясы</h2>
+                    <p class="text-xs text-slate-400 mt-1">
+                        Бүгінгі тақырыпты меңгеру деңгейіңізге сәйкес жол белгісін таңдаңыз
+                    </p>
+                </div>
+
+                <!-- Егер студент дауыс бермеген болса (Тыйым салушы -> Ескертуші -> Рұқсат етуші) -->
+                <div id="student-vote-buttons" class="flex flex-col gap-4">
+                    
+                    <!-- 1. Тыйым салушы белгі -->
+                    <button onclick="castVote('red')" class="btn-press group w-full text-left p-4 rounded-2xl bg-gradient-to-r from-rose-950 to-rose-900/60 hover:from-rose-900 hover:to-rose-800 border-2 border-rose-500/50 hover:border-rose-400 transition-all shadow-lg flex items-center gap-4">
+                        <div class="w-12 h-12 rounded-full bg-rose-500/20 border border-rose-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                            <svg class="w-9 h-9" viewBox="0 0 64 64">
+                                <circle cx="32" cy="32" r="28" fill="#ef4444" stroke="#ffffff" stroke-width="3"/>
+                                <rect x="14" y="27" width="36" height="10" rx="2" fill="#ffffff"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <div class="font-extrabold text-rose-300 text-base">ТЫЙЫМ САЛУШЫ БЕЛГІ</div>
+                            <div class="text-xs text-rose-100/80 mt-0.5">Түсінген жоқпын, қосымша көмек қажет.</div>
+                        </div>
+                    </button>
+
+                    <!-- 2. Ескертуші белгі -->
+                    <button onclick="castVote('yellow')" class="btn-press group w-full text-left p-4 rounded-2xl bg-gradient-to-r from-amber-950 to-amber-900/60 hover:from-amber-900 hover:to-amber-800 border-2 border-amber-500/50 hover:border-amber-400 transition-all shadow-lg flex items-center gap-4">
+                        <div class="w-12 h-12 rounded-full bg-amber-400/20 border border-amber-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                            <svg class="w-9 h-9" viewBox="0 0 64 64">
+                                <polygon points="32,6 60,56 4,56" fill="#facc15" stroke="#ef4444" stroke-width="5" stroke-linejoin="round"/>
+                                <rect x="29.5" y="22" width="5" height="18" rx="2" fill="#0f172a"/>
+                                <circle cx="32" cy="47" r="3" fill="#0f172a"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <div class="font-extrabold text-amber-300 text-base">ЕСКЕРТУШІ БЕЛГІ</div>
+                            <div class="text-xs text-amber-100/80 mt-0.5">Түсінген сияқтымын, бірақ әлі пысықтайтын жерлері бар.</div>
+                        </div>
+                    </button>
+
+                    <!-- 3. Рұқсат етуші белгі -->
+                    <button onclick="castVote('green')" class="btn-press group w-full text-left p-4 rounded-2xl bg-gradient-to-r from-emerald-950 to-emerald-900/60 hover:from-emerald-900 hover:to-emerald-800 border-2 border-emerald-500/50 hover:border-emerald-400 transition-all shadow-lg flex items-center gap-4">
+                        <div class="w-12 h-12 rounded-full bg-emerald-500/20 border border-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                            <svg class="w-9 h-9" viewBox="0 0 64 64">
+                                <circle cx="32" cy="32" r="28" fill="#22c55e" stroke="#ffffff" stroke-width="3"/>
+                                <path d="M32 16 L44 30 H36 V48 H28 V30 H20 Z" fill="#ffffff"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <div class="font-extrabold text-emerald-300 text-base">РҰҚСАТ ЕТУШІ БЕЛГІ</div>
+                            <div class="text-xs text-emerald-100/80 mt-0.5">Сабақты толық түсіндім, бәрі анық!</div>
+                        </div>
+                    </button>
+
+                </div>
+
+                <!-- Дауыс берілгеннен кейінгі экран -->
+                <div id="student-voted-confirmation" class="hidden text-center py-6">
+                    <div id="chosen-signal-icon" class="w-20 h-20 rounded-full mx-auto flex items-center justify-center text-4xl mb-4 shadow-2xl">
+                        ⬆️
+                    </div>
+                    <h3 class="text-lg font-extrabold text-white mb-1">Рефлексияңыз қабылданды!</h3>
+                    <p id="chosen-signal-text" class="text-sm text-slate-300 mb-6">
+                        Сіздің таңдаған жол белгіңіз интерактивті тақтада көрсетілді.
+                    </p>
+                    <button onclick="resetMyVote()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-xl text-xs font-semibold transition">
+                        Таңдауды өзгерту
+                    </button>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- НӘТИЖЕНІ ТАЗАЛАУ МОДАЛЬДЫ ТЕРЕЗЕСІ -->
+    <div id="reset-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-3xl max-w-sm w-full p-6 shadow-2xl">
+            <h3 class="text-lg font-bold text-white mb-2">Нәтижелерді нөлдеу керек пе?</h3>
+            <p class="text-sm text-slate-300 mb-6">
+                Барлық студенттердің рефлексиялық жауаптары өшіріліп, тақта бастапқы қалыпқа келеді.
+            </p>
+            <div class="flex justify-end gap-3">
+                <button onclick="closeResetModal()" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm font-semibold">
+                    Бас тарту
+                </button>
+                <button onclick="confirmResetVotes()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold">
+                    Иә, тазалау
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ТӨМЕНГІ КОЛОНТИТУЛ -->
+    <footer class="text-center py-4 text-xs text-slate-500 border-t border-slate-800/80">
+        «Жол қозғалысын ұйымдастыру» мамандығының ашық сабағына арналған интерактивті құрал
+    </footer>
+
+    <!-- НАҚТЫ УАҚЫТТАҒЫ БАЙЛАНЫС (MQTT) ЖӘНЕ ҚОСЫМША ЛОГИКАСЫ -->
+    <script>
+        // Қосымша күйі (State)
+        let votesData = { green: 0, yellow: 0, red: 0 };
+        let votersMap = {}; // Әр студенттің соңғы таңдауын есте сақтау (deviceId -> color)
+        let myCurrentVote = null;
+        let mqttClient = null;
+        let isConnected = false;
+
+        // Әр телефон/браузер үшін бірегей ID жасау
+        const deviceId = 'dev_' + Math.random().toString(36).substring(2, 11);
+
+        // URL параметрлерінен бөлме кодын және режимді оқу
+        const urlParams = new URLSearchParams(window.location.search);
+        let sessionId = urlParams.get('session');
+        if (!sessionId) {
+            sessionId = 'JOL-' + Math.floor(1000 + Math.random() * 9000);
+        }
+        document.getElementById('session-code-display').textContent = `Бөлме: #${sessionId}`;
+
+        // Сілтеме мен QR-кодты баптау
+        function setupQRCode() {
+            const baseUrl = window.location.href.split('?')[0];
+            const studentUrl = `${baseUrl}?mode=student&session=${sessionId}`;
+            
+            const urlInput = document.getElementById('share-url-input');
+            urlInput.value = studentUrl;
+
+            const qrContainer = document.getElementById('qrcode-container');
+            qrContainer.innerHTML = '';
+            new QRCode(qrContainer, {
+                text: studentUrl,
+                width: 128,
+                height: 128,
+                colorDark: "#0f172a",
+                colorLight: "#ffffff",
+                correctLevel: QRCode.CorrectLevel.H
+            });
+        }
+
+        // Тегін бұлттық MQTT сервері арқылы телефон мен тақтаны байланыстыру
+        function initRealtimeSync() {
+            if (typeof mqtt === 'undefined') return;
+
+            // Canvas/Preview ішіндегі WebSocket қауіпсіздік шектеуін тексеру
+            const isSandboxPreview = window.location.protocol === 'about:' ||
+                                     window.location.hostname.includes('usercontent.goog') ||
+                                     window.location.hostname.includes('webcontainer');
+            if (isSandboxPreview) {
+                console.info("Алдын ала қарау (Preview) режимі: жергілікті режим белсенді.");
+                return;
+            }
+
+            try {
+                const topicVote = `jol_qozgalysy_lesson/${sessionId}/vote`;
+                const topicReset = `jol_qozgalysy_lesson/${sessionId}/reset`;
+
+                // Ашық тегін EMQX WebSocket брокеріне қосылу
+                mqttClient = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
+                    clientId: 'client_' + Math.random().toString(16).substr(2, 8),
+                    clean: true,
+                    reconnectPeriod: 2000
+                });
+
+                mqttClient.on('connect', () => {
+                    isConnected = true;
+                    mqttClient.subscribe(topicVote);
+                    mqttClient.subscribe(topicReset);
+                });
+
+                mqttClient.on('error', (err) => {
+                    console.warn("MQTT байланыс ескертуі:", err.message);
+                });
+
+                mqttClient.on('message', (topic, message) => {
+                    try {
+                        const payload = JSON.parse(message.toString());
+                        if (topic === topicVote) {
+                            if (payload.color) {
+                                votersMap[payload.deviceId] = payload.color;
+                            } else {
+                                delete votersMap[payload.deviceId];
+                            }
+                            recalculateVotes();
+                        } else if (topic === topicReset) {
+                            votersMap = {};
+                            myCurrentVote = null;
+                            recalculateVotes();
+                            updateStudentUI();
+                        }
+                    } catch (e) {
+                        console.error("Хабарламаны оқу қатесі:", e);
+                    }
+                });
+            } catch (err) {
+                console.warn("Нақты уақыт режимі шектелген ортада өшірілді:", err.message);
+            }
+        }
+
+        // Студент экранын жаңарту
+        function updateStudentUI() {
+            const btnGroup = document.getElementById('student-vote-buttons');
+            const confirmBox = document.getElementById('student-voted-confirmation');
+            const iconEl = document.getElementById('chosen-signal-icon');
+            const textEl = document.getElementById('chosen-signal-text');
+
+            if (myCurrentVote) {
+                btnGroup.classList.add('hidden');
+                confirmBox.classList.remove('hidden');
+
+                if (myCurrentVote === 'green') {
+                    iconEl.innerHTML = `<svg class="w-12 h-12" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" fill="#22c55e" stroke="#ffffff" stroke-width="3"/><path d="M32 16 L44 30 H36 V48 H28 V30 H20 Z" fill="#ffffff"/></svg>`;
+                    iconEl.className = 'w-20 h-20 rounded-full mx-auto flex items-center justify-center mb-4 bg-emerald-500/20 border-2 border-emerald-500 shadow-[0_0_30px_rgba(34,197,94,0.4)]';
+                    textEl.textContent = 'Сіз «РҰҚСАТ ЕТУШІ БЕЛГІНІ» таңдадыңыз: Сабақты толық түсіндім!';
+                } else if (myCurrentVote === 'yellow') {
+                    iconEl.innerHTML = `<svg class="w-12 h-12" viewBox="0 0 64 64"><polygon points="32,6 60,56 4,56" fill="#facc15" stroke="#ef4444" stroke-width="5" stroke-linejoin="round"/><rect x="29.5" y="22" width="5" height="18" rx="2" fill="#0f172a"/><circle cx="32" cy="47" r="3" fill="#0f172a"/></svg>`;
+                    iconEl.className = 'w-20 h-20 rounded-full mx-auto flex items-center justify-center mb-4 bg-amber-500/20 border-2 border-amber-400 shadow-[0_0_30px_rgba(234,179,8,0.4)]';
+                    textEl.textContent = 'Сіз «ЕСКЕРТУШІ БЕЛГІНІ» таңдадыңыз: Түсінген сияқтымын, бірақ әлі пысықтайтын жерлері бар.';
+                } else {
+                    iconEl.innerHTML = `<svg class="w-12 h-12" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" fill="#ef4444" stroke="#ffffff" stroke-width="3"/><rect x="14" y="27" width="36" height="10" rx="2" fill="#ffffff"/></svg>`;
+                    iconEl.className = 'w-20 h-20 rounded-full mx-auto flex items-center justify-center mb-4 bg-rose-500/20 border-2 border-rose-500 shadow-[0_0_30px_rgba(239,68,68,0.4)]';
+                    textEl.textContent = 'Сіз «ТЫЙЫМ САЛУШЫ БЕЛГІНІ» таңдадыңыз: Сабақты түсінген жоқпын.';
+                }
+            } else {
+                btnGroup.classList.remove('hidden');
+                confirmBox.classList.add('hidden');
+            }
+        }
+
+        // Дыбыстық сигнал (Web Audio API арқылы)
+        function playTone(color) {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+
+                if (color === 'green') osc.frequency.value = 587.33; // D5 (Жоғары жағымды дыбыс)
+                else if (color === 'yellow') osc.frequency.value = 440.00; // A4 (Орташа дыбыс)
+                else osc.frequency.value = 329.63; // E4 (Төменгі дыбыс)
+
+                osc.type = 'sine';
+                gain.gain.setValueAtTime(0.1, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.3);
+
+                osc.start();
+                osc.stop(ctx.currentTime + 0.3);
+            } catch (e) {
+                // Дыбыс блокталса елемеу
+            }
+        }
+
+        // Бет жүктелгенде іске қосу
+        window.addEventListener('DOMContentLoaded', () => {
+            setupQRCode();
+            initRealtimeSync();
+
+            // Егер сілтемеде ?mode=student болса, бірден студент экранын ашу
+            if (urlParams.get('mode') === 'student') {
+                switchMode('student');
+            }
+        });
+    </script>
+
+    <!-- Қарапайым UI басқару скрипттері -->
+    <script>
+        function switchMode(mode) {
+            const boardView = document.getElementById('board-view');
+            const studentView = document.getElementById('student-view');
+            const btnBoard = document.getElementById('btn-mode-board');
+            const btnStudent = document.getElementById('btn-mode-student');
+
+            if (mode === 'student') {
+                boardView.classList.add('hidden');
+                studentView.classList.remove('hidden');
+                btnStudent.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-blue-600 text-white shadow';
+                btnBoard.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-300 hover:text-white';
+            } else {
+                studentView.classList.add('hidden');
+                boardView.classList.remove('hidden');
+                btnBoard.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-blue-600 text-white shadow';
+                btnStudent.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-300 hover:text-white';
+            }
+        }
+
+        function copyShareLink() {
+            const input = document.getElementById('share-url-input');
+            input.select();
+            input.setSelectionRange(0, 99999);
+            document.execCommand('copy');
+            showToast("Сілтеме алмасу буферіне көшірілді!", "📋");
+        }
+
+        function showToast(msg, icon = "ℹ️") {
+            const toast = document.getElementById('toast-box');
+            document.getElementById('toast-msg').textContent = msg;
+            document.getElementById('toast-icon').textContent = icon;
+            
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        function openResetModal() {
+            const modal = document.getElementById('reset-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeResetModal() {
+            const modal = document.getElementById('reset-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+    </script>
+</body>
+</html>
